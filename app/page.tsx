@@ -2473,6 +2473,8 @@ export default function HomeV2() {
                     buildingDescription: quotation.buildingDescription,
                   }),
                   clauses: [],
+                  /* والتزاماتُ الطرف الأول في قالب عقد العميل، فلا تُزرع هنا */
+                  firstPartyObligations: [],
                   obligations: CLIENT_SECOND_PARTY_DUTIES,
                   /*
                    * «ثانياً» يكتب قيمة العقد وحدها، إلا أن يُخصم منها
@@ -11518,6 +11520,7 @@ function ContractorsPage({
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState(BLANK_CONTRACT);
   const [clauses, setClauses] = useState<ContractClause[]>([]);
+  const [firstDuties, setFirstDuties] = useState<string[]>([]);
   const [obligations, setObligations] = useState<string[]>([]);
   const [installments, setInstallments] = useState<Installment[]>([]);
 
@@ -11681,6 +11684,7 @@ function ContractorsPage({
       النموذج ولا يظهر سبب — والزرّ يبدو معطّلاً.
     */
     setClauses((c.clauses ?? []).map((cl) => ({ ...cl })));
+    setFirstDuties([...(c.firstPartyObligations ?? [])]);
     setObligations([...(c.obligations ?? [])]);
     setInstallments((c.installments ?? []).map((i) => ({ ...i })));
     setError("");
@@ -11839,6 +11843,7 @@ function ContractorsPage({
         : undefined,
       preamble: effectivePreamble,
       clauses: isAddendum ? [] : clauses.map((c) => ({ ...c })),
+      firstPartyObligations: isAddendum ? [] : [...firstDuties],
       obligations: isAddendum ? [] : [...obligations],
       notes: form.notes.trim(),
     };
@@ -13296,11 +13301,59 @@ function ContractorsPage({
                   </div>
                 </div>
 
-                {/* الالتزامات */}
+                {/* التزامات الطرف الأول — الشركة */}
                 <div>
                   <div className="mb-2 flex items-center gap-3">
                     <p className="text-sm font-bold text-slate-600">
-                      الالتزامات والمواصفات الفنية ({obligations.length})
+                      التزامات الطرف الأول — الشركة ({firstDuties.length})
+                    </p>
+                    <button
+                      onClick={() => setFirstDuties((prev) => [...prev, ""])}
+                      className="rounded bg-slate-100 px-3 py-1 text-xs font-bold"
+                    >
+                      + التزام
+                    </button>
+                  </div>
+                  <p className="mb-2 text-xs text-slate-500">
+                    ما تلتزم به الشركة: توريد المواد، تجهيز الموقع، الكهرباء
+                    والماء… ويُطبع في العقد قبل التزامات الطرف الثاني.
+                    {form.counterpartyType === "عميل"
+                      ? " وعقدُ العميل فيه أربعةُ التزاماتٍ مطبوعةٌ في القالب، وما تكتبه هنا يُضاف إليها."
+                      : ""}
+                  </p>
+
+                  <div className="space-y-2">
+                    {firstDuties.map((text, index) => (
+                      <div key={index} className="flex gap-2">
+                        <span className="pt-3 text-sm font-bold">{index + 1}.</span>
+                        <textarea
+                          rows={2}
+                          value={text}
+                          onChange={(e) =>
+                            setFirstDuties((prev) =>
+                              prev.map((o, i) => (i === index ? e.target.value : o))
+                            )
+                          }
+                          className={inputClass}
+                        />
+                        <button
+                          onClick={() =>
+                            setFirstDuties((prev) => prev.filter((_, i) => i !== index))
+                          }
+                          className="rounded-lg bg-red-50 px-3 text-red-700"
+                        >
+                          حذف
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                {/* التزامات الطرف الثاني */}
+                <div>
+                  <div className="mb-2 flex items-center gap-3">
+                    <p className="text-sm font-bold text-slate-600">
+                      التزامات الطرف الثاني والمواصفات الفنية ({obligations.length})
                     </p>
                     <button
                       onClick={() => setObligations((prev) => [...prev, ""])}
@@ -14182,10 +14235,26 @@ function ContractSheet({
               </div>
             )}
 
+            {(contract.firstPartyObligations ?? []).length > 0 && (
+              <div className="mb-5">
+                <h3 className="mb-2 font-bold underline">
+                  البند {clauseNo++} — التزامات الطرف الأول
+                </h3>
+                <ol className="space-y-2 text-sm leading-loose">
+                  {(contract.firstPartyObligations ?? []).map((text, index) => (
+                    <li key={index} className="flex gap-2">
+                      <span className="font-bold">{index + 1}.</span>
+                      <span>{text}</span>
+                    </li>
+                  ))}
+                </ol>
+              </div>
+            )}
+
             {contract.obligations.length > 0 && (
               <div className="mb-5">
                 <h3 className="mb-2 font-bold underline">
-                  البند {clauseNo++} — الالتزامات والمواصفات الفنية
+                  البند {clauseNo++} — التزامات الطرف الثاني والمواصفات الفنية
                 </h3>
                 <ol className="space-y-2 text-sm leading-loose">
                   {contract.obligations.map((text, index) => (
@@ -14320,8 +14389,16 @@ function ContractSheet({
               <h3 className="mb-2 font-bold" style={{ color: CONTRACT_RED }}>
                 {ORDINAL[clauseNo++]}: التزامات الطرف الأول (الشركة)
               </h3>
+              {/*
+                القالبُ يحمل ما لا يتغيّر، والملفُّ يحمل ما زِيد في هذا
+                العقد بعينه — ويُطبعان بنداً واحداً لا بندين، فالقارئُ
+                لا يعنيه من أين جاء السطر.
+              */}
               <ul className="list-inside list-disc space-y-1 text-sm leading-loose">
-                {CLIENT_FIRST_PARTY_DUTIES.map((text, index) => (
+                {[
+                  ...CLIENT_FIRST_PARTY_DUTIES,
+                  ...(contract.firstPartyObligations ?? []),
+                ].map((text, index) => (
                   <li key={index}>{text}</li>
                 ))}
               </ul>

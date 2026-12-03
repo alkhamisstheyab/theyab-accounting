@@ -553,7 +553,19 @@ export type Contractor = {
   preamble: string;
   /** البنود الفنية: الشدة الخشبية، الصب، التسليح، البناء… */
   clauses: ContractClause[];
-  /** الالتزامات والمواصفات الفنية المرقّمة */
+  /**
+   * التزاماتُ الطرف الأول — الشركة.
+   *
+   * وكان في العقد قائمةٌ واحدةٌ تُطبع التزاماتٍ على الطرف الثاني وحدَه،
+   * فمن أراد أن يُثبت ما على الشركة كتبه في الملاحظات — وهو موضعٌ لا
+   * يليق ببندٍ يُحتجّ به. وقع ذلك في عقد ٩٠٠٢: «يلتزم الطرف الأول
+   * بتوريد المواد اللازمة لأعمال المباني» مكتوبٌ في ملاحظاته.
+   *
+   * وطلبته م. ميس فخرالدين في ٢ ديسمبر ٢٠٢٦ وهي تُدخل عقوداً جديدة:
+   * «لا توجد التزاماتٌ للطرف الأول، إنّما للطرف الثاني فقط».
+   */
+  firstPartyObligations: string[];
+  /** التزاماتُ الطرف الثاني والمواصفات الفنية المرقّمة */
   obligations: string[];
   /** ملاحظات ختامية */
   notes: string;
@@ -1849,6 +1861,9 @@ function migrateContractor(raw: unknown): Contractor {
           };
         })
       : DEFAULT_CLAUSES.map((cl, index) => ({ ...cl, id: `cl-${index}` })),
+    firstPartyObligations: Array.isArray(c.firstPartyObligations)
+      ? (c.firstPartyObligations as unknown[]).map((o) => str(o)).filter(Boolean)
+      : [],
     obligations: Array.isArray(c.obligations)
       ? (c.obligations as unknown[]).map((o) => str(o)).filter(Boolean)
       : [...DEFAULT_OBLIGATIONS],
