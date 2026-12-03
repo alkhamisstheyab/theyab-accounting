@@ -98,6 +98,7 @@ import {
   type TransferLine,
   type TransferSheets,
   defaultWageAccount,
+  bankPaid,
   endOfService,
   hourlyWage,
   monthLabel,
@@ -30144,19 +30145,33 @@ function PayrollPage({
       */
       const bucket = wageBucket(employee.project, wageAccountOf(employee));
 
-      if (line.net > 0)
+      /*
+        المقيَّدُ ما خرج من البنك لا الصافي المستحقّ.
+
+        ومن يُحوَّل له المسجَّلُ كاملاً ويُعيد الفرق يخرج له المسجَّل —
+        فيُقيَّد المسجَّل، ثمّ يُنقصه قيدُ الاسترداد إلى أجره الفعليّ.
+        ولو قُيّد الصافي وحدَه بقي الفرقُ خارج الدفاتر، وأنقص زرُّ
+        الاسترداد مصروفاً لم يُقيَّد.
+      */
+      const paid = bankPaid(employee, line.net);
+      const uplift = round3(paid - line.net);
+
+      if (paid > 0)
       movements.push({
         id: newId(),
         entryNo: no++,
         fiscalYear: year,
         date: last,
         movementType: "مصروف",
-        description: `راتب ${monthLabel(month)} — ${line.employeeName}`,
+        description:
+          uplift > 0
+            ? `راتب ${monthLabel(month)} — ${line.employeeName} · حُوّل المسجَّل في الشؤون، ويُستردّ منه ${fmt(uplift)}`
+            : `راتب ${monthLabel(month)} — ${line.employeeName}`,
         itemCode: "",
         itemName: "رواتب",
         debitCode: wageAccountOf(employee),
         creditCode: "1112",
-        amount: line.net,
+        amount: paid,
         project: bucket,
         person: line.employeeName,
         paymentMethod: "تحويل بنكي",

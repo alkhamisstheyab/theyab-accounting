@@ -24,7 +24,7 @@ const check = (label, ok, detail = "") => {
   console.log(`  ${ok ? "✓" : "✗"} ${label}${detail ? " — " + detail : ""}`);
 };
 
-const { transferSheets } = await jiti.import("../lib/payroll.ts");
+const { transferSheets, bankPaid } = await jiti.import("../lib/payroll.ts");
 
 const worker = (over) => ({
   id: over.id,
@@ -309,9 +309,95 @@ check(
   !page.includes('<div className="mt-6 rounded-xl border border-slate-200 p-4 no-print">')
 );
 
+/* ------------------------------------------------------------------ */
+/*
+  ما يخرج من البنك هو ما يُقيَّد.
+
+  وقعت في مسيّر نوفمبر ٢٠٢٦: م. نوح أجرُه ٤٥٠ ومسجَّلُه ٦٠٠ واختير له
+  «يُحوَّل المسجَّلُ كاملاً». فرُحّل في الدفاتر ٤٥٠ وخرج من البنك ٦٠٠،
+  ومئةٌ وخمسون لا يعرفها دفتر. ولوحةُ الاسترداد تعرض زرَّه، ولو ضُغط
+  لأنقص مصروفَه إلى ٣٠٠ — يُنقص ما لم يُقيَّد.
+*/
+console.log();
+console.log("والمقيَّدُ ما خرج من البنك:");
+console.log();
+
+const who = (over = {}) => ({
+  id: "e1",
+  name: "فلان",
+  iban: "",
+  basicWage: 450,
+  registeredWage: 600,
+  payRegisteredInFull: false,
+  monthlyRefund: 0,
+  ...over,
+});
+
+check(
+  "من لا مسجَّلَ له يخرج له صافيه",
+  bankPaid(who({ registeredWage: 0 }), 300) === 300
+);
+check(
+  "ومن مسجَّلُه أقلُّ من صافيه يخرج له صافيه — المسجَّلُ وتكملتُه",
+  bankPaid(who({ registeredWage: 200 }), 350) === 350
+);
+check(
+  "ومن مسجَّلُه يساوي صافيه يخرج له صافيه",
+  bankPaid(who({ registeredWage: 600 }), 600) === 600
+);
+check(
+  "ومن مسجَّلُه أكبرُ ولم يُختر له الرفعُ الكامل يخرج له صافيه",
+  bankPaid(who({ payRegisteredInFull: false }), 450) === 450,
+  "فالمسجَّلُ لا يتجاوز الصافيَ إلّا باتفاق"
+);
+check(
+  "ومن اختير له الرفعُ الكامل يخرج له المسجَّل",
+  bankPaid(who({ payRegisteredInFull: true }), 450) === 600,
+  "٤٥٠ أجرُه و٦٠٠ مسجَّلُه — والبنكُ يدفع ٦٠٠"
+);
+check(
+  "ولا يُرفع كاملاً من لا مسجَّلَ له",
+  bankPaid(who({ payRegisteredInFull: true, registeredWage: 0 }), 450) === 450
+);
+
+const upheld = who({ payRegisteredInFull: true });
+const sheetRow = transferSheets(
+  [{ employeeId: "e1", employeeName: "فلان", net: 450 }],
+  [upheld]
+).lines[0];
+check(
+  "وكشفُ التحويل يوافق المقيَّد",
+  sheetRow.registered + sheetRow.topUp === bankPaid(upheld, 450),
+  sheetRow.registered + " + " + sheetRow.topUp
+);
+check(
+  "والمستردُّ فرقُ ما خرج عن الأجر الفعليّ",
+  sheetRow.refund === 150,
+  String(sheetRow.refund)
+);
+check(
+  "فيصير المصروفُ بعد الاسترداد أجرَه الفعليّ",
+  bankPaid(upheld, 450) - sheetRow.refund === 450
+);
+
+check(
+  "والترحيلُ يُقيّد ما خرج لا الصافي",
+  page.includes("const paid = bankPaid(employee, line.net);") &&
+    page.includes("amount: paid,"),
+  "وإلّا بقي الفرقُ خارج الدفاتر"
+);
+check(
+  "ولا يُقيَّد صفر",
+  page.includes("if (paid > 0)") && !page.includes("amount: line.net,")
+);
+check(
+  "ويُقال في البيان أنّ المحوَّلَ هو المسجَّل",
+  page.includes("حُوّل المسجَّل في الشؤون، ويُستردّ منه"),
+  "فمن قرأ ٦٠٠ لمن أجرُه ٤٥٠ سأل عنها"
+);
 console.log(
   bad === 0
-    ? "\n✓ كشفان يقتسمان الصافي، والمسجَّل يُرفع كما هو في الملفّ"
+    ? "\n✓ كشفان يقتسمان الصافي، والمقيَّدُ ما خرج من البنك"
     : `\n✗ ${bad} فحصاً أخفق`
 );
 process.exit(bad === 0 ? 0 : 1);

@@ -564,6 +564,30 @@ export const refundDescription = (name: string, monthName: string): string =>
 export const refundDepositDescription = (monthName: string): string =>
   `إيداع المستردّ من رواتب ${monthName}`;
 
+/**
+ * ما يخرج من البنك فعلاً لهذا الموظّف.
+ *
+ * وهو الصافي لكلِّ أحد، إلّا من اتُّفق معه على أن يُحوَّل له المسجَّلُ
+ * في ملفّ الشؤون كاملاً ويُعيد الفرق: فذاك يخرج له **المسجَّل**.
+ *
+ * وعلّةُ وجودها أنّ الدفاتر كانت تُقيّد الصافي والبنكُ يدفع المسجَّل،
+ * فيبقى الفرقُ خارجَ الدفاتر إلى الأبد. وقعت في مسيّر نوفمبر ٢٠٢٦:
+ * م. نوح أجرُه ٤٥٠ ومسجَّلُه ٦٠٠، فرُحّل ٤٥٠ وخرج من البنك ٦٠٠ —
+ * ومئةٌ وخمسون لا يعرفها دفترٌ ولا يردّها قيد. ولوحةُ الاسترداد كانت
+ * تعرض زرَّها، ولو ضُغط لأنقص مصروفَه إلى ٣٠٠: يُنقص ما لم يُقيَّد.
+ *
+ * فيُقيَّد ما خرج، ويُقيَّد ما رجع، ويستوي الدفترُ مع كشف البنك.
+ */
+export function bankPaid(employee: Employee | undefined, net: number): number {
+  const registeredWage = round3(Number(employee?.registeredWage) || 0);
+  const value = round3(net);
+  const inFull = employee?.payRegisteredInFull === true && registeredWage > 0;
+  const registered = inFull
+    ? registeredWage
+    : round3(Math.min(registeredWage, Math.max(value, 0)));
+  return round3(registered + Math.max(round3(value - registered), 0));
+}
+
 export function transferSheets(
   lines: PayrollLine[],
   employees: Employee[]
@@ -597,7 +621,8 @@ export function transferSheets(
 
       ولا يُستردُّ أكثرُ من الذي حُوّل له — فردُّ ما لم يُقبَض دعوى.
     */
-    const received = round3(registered + topUp);
+    /* والمحوَّلُ من مصدرٍ واحد: ما يُقيَّد في الدفاتر هو ما يُستردُّ منه */
+    const received = bankPaid(employee, net);
     const declared = round3(Number(employee?.monthlyRefund) || 0);
     const gap = Math.max(round3(-difference), 0);
     const refund = Math.min(declared > 0 ? declared : gap, Math.max(received, 0));
