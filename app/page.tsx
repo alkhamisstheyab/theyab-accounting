@@ -2487,6 +2487,8 @@ export default function HomeV2() {
                   amendedTerms: [],
                   /* ولا بندَ قالبٍ محرَّرٌ في عقدٍ وُلد الآن */
                   sheetClauses: [],
+                  /* ومدّةُ عرض السعر محسوبةٌ بالتقويم كسائر العقود */
+                  durationOpen: false,
                   /*
                    * «ثانياً» يكتب قيمة العقد وحدها، إلا أن يُخصم منها
                    * عقد مكتب استشاري فيصير ثلاث نقاط كعقد عواطف:
@@ -11535,6 +11537,14 @@ function ContractorsPage({
   const [obligations, setObligations] = useState<string[]>([]);
   /* بنودُ الملحق المعدَّلة — تُقابل amendedTerms في الصورة */
   const [amendedTerms, setAmendedTerms] = useState<string[]>([]);
+  /*
+    المدّةُ المفتوحة — حالةٌ لا حقلُ نصّ.
+
+    ومدّةُ ملحق الرخام ٤٠٠٧/١ «٦٠ يومَ عمل» لا متّصلة: تجري بجاهزية
+    الحمّام للتركيب، والجاهزيةُ على استشاري المالك. فلا يُحسب لها
+    تاريخُ انتهاءٍ من التقويم.
+  */
+  const [durationOpen, setDurationOpen] = useState(false);
   /* تعديلاتُ بنود القالب — صفٌّ لكلِّ بندٍ حُرِّر أو أُخفي، لا لكلِّ بند */
   const [sheetClauses, setSheetClauses] = useState<SheetClauseEdit[]>([]);
 
@@ -11677,6 +11687,7 @@ function ContractorsPage({
     setFirstDuties([]);
     setObligations([...DEFAULT_OBLIGATIONS]);
     setAmendedTerms([]);
+    setDurationOpen(false);
     setSheetClauses([]);
     setInstallments([]);
     setError("");
@@ -11731,6 +11742,7 @@ function ContractorsPage({
     setFirstDuties([...(c.firstPartyObligations ?? [])]);
     setObligations([...(c.obligations ?? [])]);
     setAmendedTerms([...(c.amendedTerms ?? [])]);
+    setDurationOpen(c.durationOpen === true);
     setSheetClauses((c.sheetClauses ?? []).map((e) => ({ ...e })));
     setInstallments((c.installments ?? []).map((i) => ({ ...i })));
     setError("");
@@ -11803,6 +11815,14 @@ function ContractorsPage({
       [
         isAddendum && !form.parentContractNumber.trim(),
         "الملحق يحتاج رقم العقد الأصلي",
+      ],
+      /*
+        ومدّةٌ مفتوحةٌ بلا بيانٍ تُقرأ بعد سنةٍ إهمالاً لا شرطاً: من
+        فتحها يكتب سببَها ومن يملك جاهزيةَ الموقع، كما في بند التأمين.
+      */
+      [
+        durationOpen && !form.durationNote.trim(),
+        "المدّة المفتوحة تحتاج بيانَ سببها في «ملاحظة على المدّة»",
       ],
       [
         contractors.some(
@@ -11877,6 +11897,7 @@ function ContractorsPage({
       terminationAfterDays: Number(form.terminationAfterDays) || 0,
       warrantyYears: Number(form.warrantyYears) || 0,
       durationNote: form.durationNote.trim() || undefined,
+      durationOpen,
       /* وبلا اسمٍ لا طرف: فلا يُنشأ ثالثٌ مجهولٌ بصفةٍ أو هاتف */
       thirdParty: form.thirdName.trim()
         ? {
@@ -13184,6 +13205,41 @@ function ContractorsPage({
                       </Field>
                     ))}
                   </div>
+
+                  {/*
+                    صفرُ السقف إرادةٌ لا غياب — فيُقال له ذلك صريحاً،
+                    ولا يُترك يكتب صفراً ويظنّه لم يُحفظ.
+                  */}
+                  <p className="mt-2 text-xs text-slate-500">
+                    حدُّ الغرامات <b>صفراً</b> = بلا سقف، فيُطبع في العقد «ولا
+                    حدَّ أعلى لمبلغ الغرامات» وتُحسب المطالبةُ بلا حدّ.
+                  </p>
+
+                  {/*
+                    المدّةُ المفتوحة.
+
+                    ومن العقود ما مدّتُه بيد غير الطرفين: ملحقُ الرخام
+                    ٤٠٠٧/١ — ٦٠ يومَ عملٍ تجري بجاهزية الحمّام، والجاهزيةُ
+                    على استشاري المالك. فكان النظامُ يحسب انتهاءً من
+                    التقويم ويعرض على المورّد غرامةً لم يستحقّها.
+                  */}
+                  <label className="mt-3 flex items-start gap-2 rounded-xl border border-slate-200 bg-slate-50/70 p-3">
+                    <input
+                      type="checkbox"
+                      checked={durationOpen}
+                      onChange={(e) => setDurationOpen(e.target.checked)}
+                      className="mt-1"
+                    />
+                    <span className="text-sm">
+                      <b>المدّة مفتوحة — لا تُحسب بتقويم</b>
+                      <span className="mt-1 block text-xs leading-relaxed text-slate-500">
+                        لما كانت المدّةُ مشروطةً بما ليس بيد الطرفين — كجاهزية
+                        الموقع أو قرار المالك. فلا يُحسب للعقد تاريخُ انتهاء،
+                        ولا يُعدّ متأخّراً، ولا يُقدَّر عليه شرطٌ جزائيّ. واكتب
+                        سببَها ومن يملك الجاهزيةَ في «ملاحظة على المدّة».
+                      </span>
+                    </span>
+                  </label>
 
                   {/*
                     ومدّةٌ قد تكون معلومةً لجزءٍ من العمل ومجهولةً
@@ -19514,7 +19570,18 @@ function ContractDurationsPanel({
             <tbody>
               {shown.map((r) => (
                 <tr key={r.contract.id} className="border-b border-slate-100">
-                  <Td>{r.contract.contractNumber}</Td>
+                  <Td>
+                    {r.contract.contractNumber}
+                    {/*
+                      ومدّةٌ مفتوحةٌ تُقرأ مع سببها، وإلّا ظُنَّ العقدُ
+                      ناقصَ البيانات وأُعيد إدخالُ مدّةٍ لا يُراد حسابُها.
+                    */}
+                    {r.contract.durationOpen && (
+                      <span className="mt-1 block text-xs font-normal text-slate-500">
+                        مدّة مفتوحة — {r.contract.durationNote || "بلا بيان"}
+                      </span>
+                    )}
+                  </Td>
                   <Td>{r.contract.name}</Td>
                   <Td className="text-slate-600">{r.contract.project}</Td>
                   <Td>

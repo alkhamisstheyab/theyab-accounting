@@ -491,6 +491,23 @@ export type Contractor = {
    */
   durationNote?: string;
 
+  /**
+   * مدّةٌ مفتوحةٌ لا تُحسب بتقويم.
+   *
+   * فمن العقود ما مدّتُه مشروطةٌ بغير الطرفين: ملحقُ عقد الرخام ٤٠٠٧/١
+   * مدّتُه «٦٠ يومَ عمل» لا متّصلة — تجري حين يكون الحمّامُ جاهزاً
+   * للتركيب وتتوقّف حين لا يكون، والجاهزيةُ على استشاري المالك لا على
+   * الشركة ولا على المورّد.
+   *
+   * وكان النظامُ يحسب في مثلها تاريخَ انتهاءٍ من التقويم، فيعدّ المورّدَ
+   * متأخّراً ثلاثةَ أشهرٍ ويعرض عليه شرطاً جزائيّاً لم يستحقّ. ورقمٌ
+   * كهذا يُقرأ ويُطالَب به — أو يُهمَل فيُهمَل معه الصادق.
+   *
+   * فمن أعلن المدّةَ مفتوحةً صار العقدُ «غير معروف المدّة»، ولزمه أن
+   * يكتب في ملاحظة المدّة سببَها ومن يملك جاهزيةَ الموقع.
+   */
+  durationOpen: boolean;
+
   /* بيانات الطرف الثاني كما تُكتب في العقد */
   civilId: string;
   passportNumber: string;
@@ -1841,6 +1858,19 @@ function migrateThirdParty(raw: unknown): Contractor["thirdParty"] {
   };
 }
 
+/**
+ * رقمٌ قد يكون صفراً بإرادة كاتبه.
+ *
+ * و`Number(x) || d` يردّ الصفرَ إلى الافتراض، فلا يُفرَّق بين من لم
+ * يكتب شيئاً ومن كتب صفراً — وهما في الشروط ضدّان: الأوّلُ عقدٌ قديمٌ
+ * يُملأ من القالب، والثاني شرطٌ نُصّ على رفعه.
+ */
+const numberOrDefault = (value: unknown, fallback: number): number => {
+  if (value === null || value === undefined || value === "") return fallback;
+  const n = Number(value);
+  return Number.isFinite(n) && n >= 0 ? n : fallback;
+};
+
 function migrateContractor(raw: unknown): Contractor {
   const c = (raw ?? {}) as Record<string, unknown>;
   const installments = Array.isArray(c.installments) ? c.installments : [];
@@ -1868,6 +1898,8 @@ function migrateContractor(raw: unknown): Contractor {
     contractDate: str(c.contractDate),
     thirdParty: migrateThirdParty(c.thirdParty),
     durationNote: str(c.durationNote) || undefined,
+    /* ولا تُفتح مدّةٌ إلّا بإعلان: العقودُ كلُّها قبل اليوم محسوبةُ المدّة */
+    durationOpen: c.durationOpen === true,
 
     civilId: str(c.civilId),
     passportNumber: str(c.passportNumber),
@@ -1885,8 +1917,16 @@ function migrateContractor(raw: unknown): Contractor {
     expectedEndDate: str(c.expectedEndDate) || undefined,
     delayPenaltyPerDay:
       Number(c.delayPenaltyPerDay) || CONTRACT_DEFAULTS.delayPenaltyPerDay,
-    maxPenaltyPercent:
-      Number(c.maxPenaltyPercent) || CONTRACT_DEFAULTS.maxPenaltyPercent,
+    /*
+      وصفرُ السقف إرادةٌ لا غياب: «بلا حدٍّ أعلى للغرامات» شرطٌ
+      يُتَّفق عليه — وهو في ملحق أرابكو ٤٠٠٧/١. وكان الصفرُ يُقرأ
+      غياباً فيُعاد إلى ٥٪، فيُطبع في العقد سقفٌ لم يُتّفق عليه،
+      ويُحسب في المدد حدٌّ يقطع المطالبة عند خمسةٍ في المئة.
+    */
+    maxPenaltyPercent: numberOrDefault(
+      c.maxPenaltyPercent,
+      CONTRACT_DEFAULTS.maxPenaltyPercent
+    ),
     terminationAfterDays:
       Number(c.terminationAfterDays) || CONTRACT_DEFAULTS.terminationAfterDays,
     warrantyYears: Number(c.warrantyYears) || CONTRACT_DEFAULTS.warrantyYears,

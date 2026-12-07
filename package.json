@@ -100,6 +100,7 @@
     "check:first-party": "node db/check-first-party-duties.mjs",
     "check:amended": "node db/check-amended-terms.mjs",
     "check:sheet-outline": "node db/check-sheet-outline.mjs",
+    "check:open-duration": "node db/check-open-duration.mjs",
     "restore:confirmations": "node db/restore-confirmations.mjs"
   },
   "dependencies": {
