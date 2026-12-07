@@ -117,6 +117,8 @@ const sheet = page.slice(page.indexOf("function ContractSheet"));
   والبنودُ الختاميةُ تُطبع في حلقةٍ واحدة، فموضعُها موضعُ حلقتها —
   وترتيبُها داخلها ترتيبُ القالب نفسِه، فلا مَوضعَ للخلاف فيه.
 */
+/* والمصدرُ بلا فراغاتٍ — فالصياغةُ تُقسَّم على أسطرٍ ولا يتغيّر معناها */
+const flat = [...sheet].filter((ch) => ch > " ").join("");
 const CLOSING_LOOP = sheet.indexOf("closingShown.map((clause) => (");
 const keyAt = (key) =>
   key.startsWith("closing.") ? CLOSING_LOOP : sheet.indexOf(`"${key}"`);
@@ -132,6 +134,23 @@ for (const [isClient, label] of [
     textKeys.every((k) => keyAt(k) !== -1),
     textKeys.filter((k) => keyAt(k) === -1).join(" · ") || ""
   );
+  /*
+    ولا يكفي أن يكون للبند موضعٌ: لا بدّ أن يُقرأ نصُّه من التعديل.
+
+    كانت الختاميةُ تُنخل من المخفيّ ثمّ تُطبع من القالب — فالإخفاءُ
+    يعمل والتحريرُ لا. حُرِّر بندُ «مدة العقد» في عقد مسّاح فحُفظ في
+    العقد ولم يظهر في الورقة.
+  */
+  check(
+    `${label}: ونصُّ كلِّ بندٍ منها يُقرأ من التعديل لا من القالب`,
+    textKeys.every((k) =>
+      k.startsWith("closing.")
+        ? flat.includes("txt(c.key,c.title,c.body)")
+        : flat.includes(`txt("${k}"`)
+    ),
+    "فالإخفاءُ يعمل والتحريرُ لا — وهو أكثرُ ما يُستعمل"
+  );
+
   const places = textKeys.map(keyAt);
   check(
     `${label}: وترتيبُها في الورقة ترتيبُها في المخطَّط`,
@@ -192,7 +211,7 @@ check(
 );
 check(
   "والورقةُ تنخل المخفيَّ من الختامية",
-  /const closingShown = closing\.filter\(\(c\) => shown\(c\.key\)\);/.test(sheet),
+  flat.includes("closingShown=closing.filter((c)=>shown(c.key))"),
   "وإلّا طُبع بندٌ أُخفي"
 );
 check(

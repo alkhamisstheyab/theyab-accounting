@@ -14340,8 +14340,18 @@ function ContractSheet({
   const shown = (key: string) => clauseShown(edits, key);
   const txt = (key: string, title: string, body: string) =>
     clauseText(edits, key, title, body);
-  /* والختاميةُ تُنخل من المخفيّ قبل الترقيم */
-  const closingShown = closing.filter((c) => shown(c.key));
+  /*
+    والختاميةُ تُنخل من المخفيّ، ثمّ يُحلّ نصُّ كلِّ بندٍ منها.
+
+    وكانت تُنخل ولا تُحلّ: فتُطبع من القالب لا من تعديله. عدَّل ذياب
+    الخميس بندَ «مدة العقد» في عقد المسّاح — ونصُّ القالب «يلتزم الطرف
+    الثاني بتسليم جميع أعمال الهيكل الأسود» ولا هيكلَ أسودَ في عقد
+    مسّاح — فحُفظ التعديلُ في العقد ولم يظهر في الورقة. والبنودُ
+    الختاميةُ أكثرُ ما يُحرَّر، فكان العيبُ في أكثره استعمالاً.
+  */
+  const closingShown = closing
+    .filter((c) => shown(c.key))
+    .map((c) => ({ key: c.key, ...txt(c.key, c.title, c.body) }));
 
   // ترقيم البنود متسلسل: الأول للتمهيد، ثم الفنية، ثم الالتزامات، ثم الختامية
   let clauseNo = 1;
