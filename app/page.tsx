@@ -129,6 +129,7 @@ import {
   closingClauses,
   preambleTemplate,
 } from "@/lib/contract-template";
+import { weeklyReport } from "@/lib/weekly";
 import {
   AUDIT_LIMIT,
   AuditAction,
@@ -488,6 +489,7 @@ const PAGES = [
   "القوائم المالية",
   "التقارير",
   "التقرير الربعي",
+  "التقرير الأسبوعي",
   "المشاريع",
   "المدعوم",
   "تقارير الاجتماعات",
@@ -548,7 +550,7 @@ const PAGE_GROUPS: { group: string; pages: string[] }[] = [
   },
   {
     group: "التقارير",
-    pages: ["التقارير", "التقرير الربعي"],
+    pages: ["التقارير", "التقرير الأسبوعي", "التقرير الربعي"],
   },
   {
     group: "المشاريع والعقود",
@@ -2322,6 +2324,14 @@ export default function HomeV2() {
               allMovements={movements}
               year={year}
               income={income}
+            />
+          )}
+
+          {page === "التقرير الأسبوعي" && (
+            <WeeklyPage
+              contractors={contractors}
+              movements={movements}
+              today={todayISO()}
             />
           )}
 
@@ -22375,6 +22385,372 @@ function InvoicesPage({
             {amountInWords(invoiceTotal(open))}
           </div>
         </div>
+      </Panel>
+    </>
+  );
+}
+
+/* ================================================================== */
+/* التقرير الأسبوعي                                                    */
+/* ================================================================== */
+
+/**
+ * ما أُنجز هذا الأسبوع، وما هو قادم.
+ *
+ * طلبه ذياب الخميس في ٧ ديسمبر ٢٠٢٦. وبُني على ما في الدفاتر: المنجَزُ
+ * من اعتماد المراحل — فالدفعةُ لا تُعتمد إلّا بمعاينة، وشرطُها نصُّ
+ * العمل نفسُه — والقادمُ من أوّل دفعةٍ لم تُعتمد في كلِّ عقدٍ عامل.
+ *
+ * ولم يُبنَ القادمُ على المواعيد: ليس في الدفاتر دفعةٌ واحدةٌ لها موعدٌ
+ * متوقَّعٌ من مئتين وتسعٍ وتسعين، فلو بُني عليها لقال التقريرُ «لا عملَ
+ * قادم» وفي المواقع سبعةُ عقودٍ تعمل.
+ */
+function WeeklyPage({
+  contractors,
+  movements,
+  today,
+}: {
+  contractors: Contractor[];
+  movements: Movement[];
+  today: string;
+}) {
+  /* إزاحةُ الأسبوع — صفرٌ هو الأسبوعُ المنتهي اليوم */
+  const [offset, setOffset] = useState(0);
+  const report = useMemo(
+    () => weeklyReport({ contracts: contractors, movements, today, offset }),
+    [contractors, movements, today, offset]
+  );
+
+  const doneValue = round3(report.done.reduce((s, r) => s + r.value, 0));
+  const stalled = report.next.filter((r) => r.stalled);
+  const work = report.next.filter((r) => !r.approvedUnpaid);
+  const toPay = report.next.filter((r) => r.approvedUnpaid);
+  const toPayTotal = round3(toPay.reduce((s, r) => s + r.value, 0));
+
+  const span = (w: { from: string; to: string }) => `${w.from} ← ${w.to}`;
+
+  return (
+    <>
+      <Panel
+        title="التقرير الأسبوعي"
+        subtitle={`ما أُنجز ${span(report.past)} · وما هو قادم ${span(report.ahead)}`}
+      >
+        <div className="mb-4 flex flex-wrap items-center gap-2">
+          <button
+            onClick={() => setOffset((v) => v - 1)}
+            className="rounded-lg bg-slate-100 px-4 py-2 text-sm font-bold"
+          >
+            ← أسبوعٌ قبله
+          </button>
+          {offset !== 0 && (
+            <button
+              onClick={() => setOffset(0)}
+              className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-bold text-white"
+            >
+              الأسبوع الحالي
+            </button>
+          )}
+          <button
+            onClick={() => setOffset((v) => v + 1)}
+            className="rounded-lg bg-slate-100 px-4 py-2 text-sm font-bold"
+          >
+            أسبوعٌ بعده →
+          </button>
+          <span className="text-sm text-slate-500">
+            {offset === 0
+              ? "الأسبوع المنتهي اليوم"
+              : `بإزاحة ${Math.abs(offset)} أسبوعاً ${offset < 0 ? "إلى الوراء" : "إلى الأمام"}`}
+          </span>
+        </div>
+
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-4">
+          <div className="rounded-xl bg-green-50 p-4">
+            <p className="text-sm text-green-900">مراحلُ أُنجزت واعتُمدت</p>
+            <p className="mt-1 text-2xl font-bold tabular-nums text-green-900">
+              {report.done.length}
+            </p>
+            <p className="text-xs text-green-800">{fmt(doneValue)} د.ك</p>
+          </div>
+          <div className="rounded-xl bg-slate-100 p-4">
+            <p className="text-sm text-slate-600">صُرف على المشاريع</p>
+            <p className="mt-1 text-2xl font-bold tabular-nums">
+              {fmt(report.spendTotal)}
+            </p>
+            <p className="text-xs text-slate-500">
+              في {report.spend.length} مشروعاً
+            </p>
+          </div>
+          <div className="rounded-xl bg-blue-50 p-4">
+            <p className="text-sm text-blue-900">مراحلُ قادمة</p>
+            <p className="mt-1 text-2xl font-bold tabular-nums text-blue-900">
+              {work.length}
+            </p>
+            <p className="text-xs text-blue-800">
+              {stalled.length > 0 ? `${stalled.length} موقوفة` : "لا موقوف"}
+            </p>
+          </div>
+          <div className="rounded-xl bg-amber-50 p-4">
+            <p className="text-sm text-amber-900">اعتُمد ولم يُدفع</p>
+            <p className="mt-1 text-2xl font-bold tabular-nums text-amber-900">
+              {fmt(toPayTotal)}
+            </p>
+            <p className="text-xs text-amber-800">{toPay.length} دفعة</p>
+          </div>
+        </div>
+
+        {/*
+          والنقصُ يُبيَّن: مواعيدُ المراحل خاليةٌ كلُّها، فالقادمُ مرتَّبٌ
+          بترتيب دفعات العقد لا بتاريخ. ومن كتب موعداً ظهر موعدُه.
+        */}
+        {report.withDates === 0 && (
+          <Banner tone="info">
+            لا مرحلةَ لها <b>موعدٌ متوقَّع</b> في العقود، فالقادمُ هنا مرتَّبٌ
+            بترتيب دفعات العقد لا بمواعيدها. ومن كتب الموعدَ في شاشة «متابعة
+            المراحل» ظهر موعدُه هنا، وظهر تأخّرُه إن مضى.
+          </Banner>
+        )}
+      </Panel>
+
+      <Panel
+        title="أوّلاً: ما أُنجز"
+        subtitle={`مراحلُ اعتُمدت بين ${span(report.past)}`}
+      >
+        {report.done.length === 0 ? (
+          <Empty>لا مرحلةَ اعتُمدت في هذا الأسبوع</Empty>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-right text-sm">
+              <thead className="bg-slate-100">
+                <tr>
+                  <Th>اليوم</Th>
+                  <Th>المشروع</Th>
+                  <Th>العقد</Th>
+                  <Th>العمل المنجَز</Th>
+                  <Th>قيمة الدفعة</Th>
+                  <Th>سُدِّد</Th>
+                  <Th>اعتمده</Th>
+                </tr>
+              </thead>
+              <tbody>
+                {report.done.map((r) => (
+                  <tr
+                    key={`${r.contractNumber}-${r.number}`}
+                    className="border-b border-slate-100"
+                  >
+                    <Td className="tabular-nums">{r.day}</Td>
+                    <Td className="text-slate-600">{r.project || "—"}</Td>
+                    <Td>
+                      <b>{r.contractNumber}</b>
+                      <span className="block text-xs text-slate-500">{r.name}</span>
+                    </Td>
+                    <Td>
+                      الدفعة {r.number} — {r.work || "بلا نصّ"}
+                      {r.note && (
+                        <span className="block text-xs text-slate-500">
+                          {r.note}
+                        </span>
+                      )}
+                    </Td>
+                    <Td className="tabular-nums">{fmt(r.value)}</Td>
+                    <Td className="tabular-nums">
+                      {r.paid > 0 ? (
+                        fmt(r.paid)
+                      ) : (
+                        <span className="text-amber-800">لم يُدفع</span>
+                      )}
+                    </Td>
+                    <Td className="text-slate-600">
+                      {r.by || "—"}
+                      {!r.confirmed && (
+                        <span className="block text-xs text-amber-800">
+                          بانتظار تأكيدك
+                        </span>
+                      )}
+                    </Td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+
+        {report.spend.length > 0 && (
+          <>
+            <h3 className="mb-2 mt-6 font-bold text-slate-700">
+              وما صُرف على المواقع — {fmt(report.spendTotal)} د.ك
+            </h3>
+            <div className="overflow-x-auto">
+              <table className="w-full text-right text-sm">
+                <thead className="bg-slate-50">
+                  <tr>
+                    <Th>المشروع</Th>
+                    <Th>الحركات</Th>
+                    <Th>المصروف</Th>
+                    <Th>أكبر بنوده</Th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {report.spend.map((r) => (
+                    <tr key={r.project} className="border-b border-slate-100">
+                      <Td>{r.project}</Td>
+                      <Td className="tabular-nums text-slate-500">{r.count}</Td>
+                      <Td className="tabular-nums font-bold">{fmt(r.total)}</Td>
+                      <Td className="text-slate-600">
+                        {r.items
+                          .map((i) => `${i.name} ${fmt(i.total)}`)
+                          .join(" · ")}
+                      </Td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </>
+        )}
+
+        {report.newDocs.length > 0 && (
+          <>
+            <h3 className="mb-2 mt-6 font-bold text-slate-700">
+              ومستنداتٌ أُبرمت في الأسبوع
+            </h3>
+            <ul className="space-y-1 text-sm">
+              {report.newDocs.map((d) => (
+                <li key={d.contractNumber}>
+                  <b>{d.documentType} {d.contractNumber}</b> — {d.name}
+                  {d.project ? ` · ${d.project}` : ""} · {fmt(d.value)} د.ك
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+      </Panel>
+
+      <Panel
+        title="ثانياً: ما هو قادم"
+        subtitle="المرحلةُ التالية في كلِّ عقدٍ عامل — وهي العملُ المنتظَر"
+      >
+        {stalled.length > 0 && (
+          <Banner tone="warn">
+            <b>{stalled.length}</b> مرحلةً موقوفةً بسببٍ مكتوب — ولا تتقدّم حتى
+            يُرفع سببُها:{" "}
+            {stalled
+              .map((r) => `${r.contractNumber} (${r.stalledReason || "بلا سبب"})`)
+              .join(" · ")}
+          </Banner>
+        )}
+
+        {work.length === 0 ? (
+          <Empty>لا عقدَ عاملاً فيه مرحلةٌ تنتظر</Empty>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-right text-sm">
+              <thead className="bg-slate-100">
+                <tr>
+                  <Th>المشروع</Th>
+                  <Th>العقد</Th>
+                  <Th>العمل المنتظَر</Th>
+                  <Th>قيمة الدفعة</Th>
+                  <Th>الموعد</Th>
+                </tr>
+              </thead>
+              <tbody>
+                {work.map((r) => (
+                  <tr
+                    key={`${r.contractNumber}-${r.number}`}
+                    className={`border-b border-slate-100 ${
+                      r.stalled ? "bg-amber-50/60" : ""
+                    }`}
+                  >
+                    <Td className="text-slate-600">{r.project || "—"}</Td>
+                    <Td>
+                      <b>{r.contractNumber}</b>
+                      <span className="block text-xs text-slate-500">{r.name}</span>
+                    </Td>
+                    <Td>
+                      الدفعة {r.number} — {r.work || "بلا نصّ"}
+                      {r.stalled && (
+                        <span className="block text-xs font-bold text-amber-800">
+                          موقوفة: {r.stalledReason || "بلا سبب"}
+                        </span>
+                      )}
+                    </Td>
+                    <Td className="tabular-nums">{fmt(r.value)}</Td>
+                    <Td className="tabular-nums">
+                      {r.expectedDate ? (
+                        <>
+                          {r.expectedDate}
+                          <span
+                            className={`block text-xs ${
+                              r.days < 0 ? "font-bold text-red-700" : "text-slate-500"
+                            }`}
+                          >
+                            {r.days < 0
+                              ? `مضى ${Math.abs(r.days)} يوماً`
+                              : r.days === 0
+                                ? "اليوم"
+                                : `بعد ${r.days} يوماً`}
+                          </span>
+                        </>
+                      ) : (
+                        <span className="text-slate-400">بلا موعد</span>
+                      )}
+                    </Td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+
+        {toPay.length > 0 && (
+          <>
+            <h3 className="mb-2 mt-6 font-bold text-slate-700">
+              ومستحقٌّ علينا — اعتُمدت مرحلتُه ولم يُدفع مالُه ({fmt(toPayTotal)} د.ك)
+            </h3>
+            <div className="overflow-x-auto">
+              <table className="w-full text-right text-sm">
+                <thead className="bg-slate-50">
+                  <tr>
+                    <Th>المشروع</Th>
+                    <Th>العقد</Th>
+                    <Th>الدفعة</Th>
+                    <Th>الباقي</Th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {toPay.map((r) => (
+                    <tr
+                      key={`pay-${r.contractNumber}-${r.number}`}
+                      className="border-b border-slate-100"
+                    >
+                      <Td className="text-slate-600">{r.project || "—"}</Td>
+                      <Td>
+                        <b>{r.contractNumber}</b>
+                        <span className="block text-xs text-slate-500">
+                          {r.name}
+                        </span>
+                      </Td>
+                      <Td>
+                        {r.number} — {r.work || "بلا نصّ"}
+                      </Td>
+                      <Td className="tabular-nums font-bold text-amber-800">
+                        {fmt(r.value)}
+                      </Td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </>
+        )}
+
+        {report.noStage.length > 0 && (
+          <p className="mt-6 text-sm text-slate-500">
+            وعقودٌ عاملةٌ اعتُمدت مراحلُها كلُّها ولم تُنهَ:{" "}
+            {report.noStage.map((c) => c.contractNumber).join(" · ")} — فإن تمّ
+            عملُها فأنهِها من شاشة المقاولين، وإلّا فلها دفعاتٌ لم تُكتب.
+          </p>
+        )}
       </Panel>
     </>
   );
