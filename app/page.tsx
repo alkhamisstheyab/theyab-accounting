@@ -2476,6 +2476,8 @@ export default function HomeV2() {
                   /* والتزاماتُ الطرف الأول في قالب عقد العميل، فلا تُزرع هنا */
                   firstPartyObligations: [],
                   obligations: CLIENT_SECOND_PARTY_DUTIES,
+                  /* والبنودُ المعدَّلة للملحق، وهذا عقدٌ أصلٌ من عرض سعر */
+                  amendedTerms: [],
                   /*
                    * «ثانياً» يكتب قيمة العقد وحدها، إلا أن يُخصم منها
                    * عقد مكتب استشاري فيصير ثلاث نقاط كعقد عواطف:
@@ -11522,6 +11524,8 @@ function ContractorsPage({
   const [clauses, setClauses] = useState<ContractClause[]>([]);
   const [firstDuties, setFirstDuties] = useState<string[]>([]);
   const [obligations, setObligations] = useState<string[]>([]);
+  /* بنودُ الملحق المعدَّلة — تُقابل amendedTerms في الصورة */
+  const [amendedTerms, setAmendedTerms] = useState<string[]>([]);
   const [installments, setInstallments] = useState<Installment[]>([]);
 
   /* أعقدٌ ثلاثيٌّ هذا؟ — والاسمُ هو الحدّ، فصفةٌ بلا اسمٍ لا تُعدّ */
@@ -11633,7 +11637,17 @@ function ContractorsPage({
     setEditingId(null);
     setForm({ ...BLANK_CONTRACT, contractDate: todayISO() });
     setClauses(DEFAULT_CLAUSES.map((c, i) => ({ ...c, id: `cl-${i}` })));
+    /*
+      وتُصفَّر القوائمُ كلُّها هنا.
+
+      كانت «التزاماتُ الطرف الأول» تُستثنى — تُحمَّل عند التعديل ولا
+      تُصفَّر عند الإنشاء. فمن عدّل عقداً فيه التزامٌ على الشركة ثمّ
+      ضغط «عقد جديد»، وجد التزامَ غيرِه في عقده وهو لا يدري من أين
+      جاء، فيُوقّع عليه أو يحذفه. والقائمةُ التي تُحمَّل تُصفَّر.
+    */
+    setFirstDuties([]);
     setObligations([...DEFAULT_OBLIGATIONS]);
+    setAmendedTerms([]);
     setInstallments([]);
     setError("");
     setShowForm(true);
@@ -11686,6 +11700,7 @@ function ContractorsPage({
     setClauses((c.clauses ?? []).map((cl) => ({ ...cl })));
     setFirstDuties([...(c.firstPartyObligations ?? [])]);
     setObligations([...(c.obligations ?? [])]);
+    setAmendedTerms([...(c.amendedTerms ?? [])]);
     setInstallments((c.installments ?? []).map((i) => ({ ...i })));
     setError("");
     setShowForm(true);
@@ -11845,6 +11860,8 @@ function ContractorsPage({
       clauses: isAddendum ? [] : clauses.map((c) => ({ ...c })),
       firstPartyObligations: isAddendum ? [] : [...firstDuties],
       obligations: isAddendum ? [] : [...obligations],
+      /* وهي على العكس: للملحق وحدَه، فالعقدُ الأصل لا بنودَ «معدَّلة» فيه */
+      amendedTerms: isAddendum ? [...amendedTerms] : [],
       notes: form.notes.trim(),
     };
 
@@ -13234,6 +13251,63 @@ function ContractorsPage({
               />
             </Field>
 
+            {/*
+              البنودُ المعدَّلة — للملحق وحدَه.
+
+              نموذجُ الملحق لا يفتح البنودَ ولا الالتزامات، فكلُّ شرطٍ
+              يعدّله ملحقٌ كان يُكتب في «الملاحظات»: سطرٌ واحدٌ لا
+              يُرقَّم ولا يُطبع في بند. ووقع ذلك في ملحق العقد ٤٠٠٧:
+              سعرُ المتر، وطريقةُ الاستلام، وبندُ الكيل — ثلاثةُ شروطٍ
+              يُحتجّ بها، لا موضعَ لها.
+            */}
+            {isAddendum && (
+              <div className="rounded-xl border border-amber-200 bg-amber-50/40 p-4">
+                <div className="mb-2 flex items-center gap-3">
+                  <p className="text-sm font-bold text-slate-600">
+                    البنود المعدَّلة بهذا الملحق ({amendedTerms.length})
+                  </p>
+                  <button
+                    onClick={() => setAmendedTerms((prev) => [...prev, ""])}
+                    className="rounded bg-white px-3 py-1 text-xs font-bold"
+                  >
+                    + بند
+                  </button>
+                </div>
+                <p className="mb-3 text-xs text-slate-600">
+                  كلُّ شرطٍ في العقد الأصلي يغيّره هذا الملحق أو يضيفه —
+                  سعرُ الوحدة، طريقةُ الاستلام، بندُ الكيل، ما أُلغي… ويُطبع
+                  في ورقة الملحق تحت بندٍ مرقَّم، لا في الملاحظات. وما لم
+                  يذكره الملحقُ يبقى على ما في الأصل.
+                </p>
+
+                <div className="space-y-2">
+                  {amendedTerms.map((text, index) => (
+                    <div key={index} className="flex gap-2">
+                      <span className="pt-3 text-sm font-bold">{index + 1}.</span>
+                      <textarea
+                        rows={2}
+                        value={text}
+                        onChange={(e) =>
+                          setAmendedTerms((prev) =>
+                            prev.map((o, i) => (i === index ? e.target.value : o))
+                          )
+                        }
+                        className={inputClass}
+                      />
+                      <button
+                        onClick={() =>
+                          setAmendedTerms((prev) => prev.filter((_, i) => i !== index))
+                        }
+                        className="rounded-lg bg-red-50 px-3 text-red-700"
+                      >
+                        حذف
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
             {!isAddendum && (
               <>
                 {/* البنود الفنية */}
@@ -14267,6 +14341,40 @@ function ContractSheet({
               </div>
             )}
           </>
+        )}
+
+        {/*
+          البنودُ المعدَّلة — في ورقة الملحق وحدَها.
+
+          وموضعُها قبل جدول الدفعات: فالقارئَ يعنيه أوّلاً ما تغيّر من
+          شروطٍ ثمّ ما تغيّر من مال. وورقةُ الملحق بلا بنودٍ مرقَّمة —
+          كلُّ بنودها مغلقةٌ عليه — فيُرقَّم هذا البندُ وحدَه بأرقام
+          سطوره لا برقمٍ في سلسلةٍ لا وجودَ لها.
+
+          ولا يُطبع لملحقٍ لم يعدّل شرطاً: عنوانٌ بلا سطورٍ تحتَه
+          يُقرأ على أنّه نقصٌ في الورقة لا على أنّه لا شيء.
+        */}
+        {isAddendum && (contract.amendedTerms ?? []).length > 0 && (
+          <div className="mb-5">
+            <h3
+              className={isClient ? "mb-2 font-bold" : "mb-2 font-bold underline"}
+              style={isClient ? { color: CONTRACT_RED } : undefined}
+            >
+              البنود المعدَّلة بهذا الملحق
+            </h3>
+            <ol className="space-y-2 text-sm leading-loose">
+              {(contract.amendedTerms ?? []).map((text, index) => (
+                <li key={index} className="flex gap-2">
+                  <span className="font-bold">{index + 1}.</span>
+                  <span>{text}</span>
+                </li>
+              ))}
+            </ol>
+            <p className="mt-2 text-sm leading-loose">
+              وما لم يرد تعديلُه في هذا الملحق يبقى على ما هو عليه في العقد
+              الأصلي، ويظلّ العقدُ الأصلي وملحقُه وحدةً واحدة.
+            </p>
+          </div>
         )}
 
         {/* القيمة والدفعات */}

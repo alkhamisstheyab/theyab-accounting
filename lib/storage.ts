@@ -567,6 +567,22 @@ export type Contractor = {
   firstPartyObligations: string[];
   /** التزاماتُ الطرف الثاني والمواصفات الفنية المرقّمة */
   obligations: string[];
+  /**
+   * البنودُ المعدَّلة — للملحق وحدَه.
+   *
+   * بُني نموذجُ الملحق على أنّه يزيد مالاً: فأُغلقت فيه البنودُ
+   * والالتزاماتُ والمدّة، ولم يبقَ لشرطٍ معدَّلٍ موضعٌ إلّا
+   * «الملاحظات» — وهي سطرٌ واحدٌ لا يُرقَّم ولا يُطبع في بند.
+   *
+   * ثمّ جاء ملحقُ العقد ٤٠٠٧ (أرابكو، ٢٩ نوفمبر ٢٠٢٦) يغيّر شروطاً لا
+   * مالاً وحدَه: سعرُ المتر من ٦ إلى ٧.٥، واستلامُ الأعمال بالتأكيس
+   * والتربيع بدلاً من القدّة والخيط، وقصُّ زوايا الروشنات بـ٤٥ درجة،
+   * وبندُ الكيل صار «بسعر السوق» بعد أن كان مثبَّتاً. فهذه بنودٌ
+   * يُحتجّ بها يوم الخلاف، ومحلُّها بندٌ مطبوعٌ في ورقة الملحق.
+   *
+   * وهي للملحق وحدَه: العقدُ الأصل بنودُه بنودُه، لا «معدَّلة».
+   */
+  amendedTerms: string[];
   /** ملاحظات ختامية */
   notes: string;
 };
@@ -1867,6 +1883,13 @@ function migrateContractor(raw: unknown): Contractor {
     obligations: Array.isArray(c.obligations)
       ? (c.obligations as unknown[]).map((o) => str(o)).filter(Boolean)
       : [...DEFAULT_OBLIGATIONS],
+    /*
+      ولا افتراضَ لها: العقودُ كلُّها قبل اليوم بلا بنودٍ معدَّلة،
+      والملحقُ الذي لم يُعدِّل شرطاً لا يُطبع له بندٌ فارغ.
+    */
+    amendedTerms: Array.isArray(c.amendedTerms)
+      ? (c.amendedTerms as unknown[]).map((o) => str(o)).filter(Boolean)
+      : [],
     notes: str(c.notes, DEFAULT_NOTES) || DEFAULT_NOTES,
     installments: installments.map((i, index) => {
       const item = (i ?? {}) as Record<string, unknown>;
