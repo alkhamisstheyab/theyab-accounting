@@ -99,6 +99,7 @@
     "check:estimates": "node db/check-estimates.mjs",
     "check:first-party": "node db/check-first-party-duties.mjs",
     "check:amended": "node db/check-amended-terms.mjs",
+    "check:sheet-outline": "node db/check-sheet-outline.mjs",
     "restore:confirmations": "node db/restore-confirmations.mjs"
   },
   "dependencies": {

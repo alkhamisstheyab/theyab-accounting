@@ -6,7 +6,10 @@
  * القالب نقطة بداية فقط: كل عقد يرث نسخة منه ثم تُحرَّر كما يقتضي.
  */
 
-import { ContractClause } from "./storage";
+import { ContractClause, SheetClauseEdit } from "./storage";
+
+/** بندُ قالبٍ مطبوع: مفتاحُه ثابتٌ لا يتغيّر، فعليه تُعلَّق تعديلاتُ الورقة */
+export type SheetTemplateClause = { key: string; title: string; body: string };
 
 export const DOCUMENT_TYPES = ["عقد", "ملحق عقد"];
 
@@ -61,21 +64,25 @@ export function closingClauses(fields: {
   maxPenaltyPercent: number;
   terminationAfterDays: number;
   warrantyYears: number;
-}): { title: string; body: string }[] {
+}): SheetTemplateClause[] {
   return [
     {
+      key: "closing.duration",
       title: "مدة العقد",
       body: `يلتزم الطرف الثاني بتسليم جميع أعمال الهيكل الأسود للقسيمة بالكامل حسب المخطط والمهندس الاستشاري في مدة أقصاها ${fields.durationDays} يوماً من تاريخ توقيع العقد.`,
     },
     {
+      key: "closing.delay",
       title: "التأخير",
       body: `يخصم الطرف الأول مبلغاً وقدره (${fields.delayPenaltyPerDay}) فقط لا غير عن كل يوم تأخير، على ألا يتعدى مبلغ الغرامات عن ${fields.maxPenaltyPercent}% من قيمة العقد.\nفي حالة التأخير عن العمل بالموقع لمدة ${fields.terminationAfterDays} أيام بدون سبب وجيه يتم فسخ العقد تلقائياً ويتم إحضار مقاول آخر من قبل الطرف الأول.\nيتم إلتزام الطرف الثاني بالسيفتي و الحرص على العمالة وعدم الأستهتار بموقع العمل والجدية و الحرص على السلامة الكاملة للعمالة.`,
     },
     {
+      key: "closing.warranty",
       title: "الكفالة",
       body: `كفالة الهيكل الأسود ${fields.warrantyYears} سنوات من تاريخ تسليم اخر دفعة مؤرخة بالعقد.`,
     },
     {
+      key: "closing.law",
       title: "القانون الواجب التطبيق",
       body: "تسري أحكام قوانين دولة الكويت وذلك فيما لم يرد بشأنه نص في هذا العقد، وفي حالة حدوث أي نزاع بين الطرفين لا قدر الله يتعلق بتنفيذ هذا العقد أو بتفسير فإن جميع محاكم الكويت بأنواعها ودرجاتها تكون هي المختصة بنظر هذه المنازعات.",
     },
@@ -140,32 +147,38 @@ export function clientClosingClauses(fields: {
   terminationAfterDays: number;
   terminationPenalty: number;
   warrantyYears: number;
-}): { title: string; body: string }[] {
+}): SheetTemplateClause[] {
   return [
     {
+      key: "closing.penalty",
       title: "الشروط الجزائية",
       body: `في حال تأخر الطرف الأول في تنفيذ الأعمال عن مدة العقد المحددة يقوم بدفع شرط جزائي يومياً للطرف الثاني ويقدر بقيمة ${fields.delayPenaltyPerDay} دنانير كويتية لا غير، بحيث لا يتجاوز مجموع الخصومات عن ${fields.maxPenaltyPercent}% من إجمالي قيمة العقد الأساسية.
 في حال توقف الطرف الثاني عن سداد الدفعات أو التأخر في تسليمها للطرف الأول خلال مدة أقصاها ${fields.terminationAfterDays} أيام من تاريخ استحقاق الدفعة، يحق للطرف الأول إيقاف العمل في المشروع ولا يتحمل أيّة غرامات تأخير، ويكون الطرف الثاني وحده المسؤول عن هذا التأخير بالإضافة إلى أحقية الطرف الأول في المطالبة بالتعويض عن أيّة أضرار قد تلحق به نتيجة إخلال الطرف الثاني بالتزاماته التعاقدية المترتبة على التأخير والمطالبة في تمديد مدة العقد بمدة متساوية مع التأخير ودون أي اعتراض من الطرف الثاني.
 في حال قرر أحد الطرفين فسخ هذا العقد، يقوم بدفع مبلغ وقدره ${fields.terminationPenalty === 5000 ? "5 آلاف" : fields.terminationPenalty} دينار لا غير للطرف الآخر.`,
     },
     {
+      key: "closing.general",
       title: "شروط عامة",
       body: `يلتزم الطرف الثاني ويتعهد بأن يكتب عنوانه في الكويت كاملاً وتعتبر جميع المراسلات والاخطارات والإعلانات القضائية التي توجه إليه على هذا العنوان بمثابة إعلان صحيح قانونياً وعليه أن يخطر الطرف الأول بكل تغيير يحصل في هذا العنوان سواء حصل التغيير قبل أو بعد توقيع العقد، ولا يؤخذ بهذا التغيير إلا بعد إخطار الطرف الأول كتابياً، وما لم يتم هذا الإخطار تعتبر جميع المراسلات والإخطارات والإعلانات القضائية المرسلة إليه على عنوانه القديم صحيحة ونافذة.
 يقر الطرف الثاني بعلمه بتوقف الأعمال من قبل الطرف الأول في خلال فترات العطل الرسمية والأعياد، على ألا تحتسب هذه الأيام من ضمن المدة المتفق عليها في هذا العقد.`,
     },
     {
+      key: "closing.ads",
       title: "الدعاية والإعلان",
       body: "يسمح الطرف الثاني للطرف الأول باستخدام الرسومات والصور ومقاطع الفيديو لمراحل تنفيذ الأعمال بأعمال الدعاية والإعلان الخاصة بالطرف الأول، سواء كانت مرئية أو مسموعة وغيرهم، على أن يقتصر ذلك خلال فترة تنفيذ الأعمال وحتى تسليم القسيمة للطرف الثاني، مع إمكانية عدم ذكر هوية الطرف الثاني في الإعلان.",
     },
     {
+      key: "closing.warranty",
       title: "الكفالة",
       body: `كفالة الهيكل الأسود ${fields.warrantyYears} سنوات.`,
     },
     {
+      key: "closing.rulings",
       title: "الأحكام",
       body: "تسري أحكام دولة الكويت وذلك فيما لم يرد بشأنه نص في هذا العقد وفي حالة حدوث أي نزاع بين الطرفين لا قدر الله يتعلق بالتنفيذ أو بتفسير هذا العقد فإن جميع محاكم الكويت بأنواعها ودرجاتها تكون هي المختصة بالنظر في هذه النزاعات.",
     },
     {
+      key: "closing.contract",
       title: "العقد",
       body: "حرر من هذا العقد نسختين استلم كل طرف نسخة للعمل بها.",
     },
@@ -196,3 +209,281 @@ export const CONTRACT_DEFAULTS = {
   terminationAfterDays: 6,
   warrantyYears: 5,
 };
+
+/* ------------------------------------------------------------------ */
+/* مخطَّطُ الورقة                                                       */
+/*                                                                     */
+/* كانت بنودُ القالب تُطبع ولا تُرى: التمهيدُ الثابتُ والختاميةُ         */
+/* الأربعةُ في عقد المقاول، و«أولاً» والمدّةُ والتزاماتُ الشركة          */
+/* والختاميةُ الستّةُ في عقد العميل — نصوصٌ لا موضعَ لها في النموذج،     */
+/* فمن أراد بنداً لا يناسبه عقدَه لم يجد إلّا أن يطبع الورقةَ ويشطب.    */
+/*                                                                     */
+/* وهذا المخطَّطُ يسرد ما يُطبع بترتيب طباعته: النصّيَّ منه يُحرَّر       */
+/* ويُخفى، والبيانيَّ يُدلّ على قسمه في النموذج. وترتيبُ المفاتيح هنا    */
+/* هو ترتيبُ الورقة نفسُه — يحرسه db/check-sheet-outline.mjs.          */
+/* ------------------------------------------------------------------ */
+
+/** عقدُ العميل يرقّم بنوده بالعربية كما في العقد المبرم */
+export const CLIENT_ORDINALS = [
+  "",
+  "أولاً",
+  "ثانياً",
+  "ثالثاً",
+  "رابعاً",
+  "خامساً",
+  "سادساً",
+  "سابعاً",
+  "ثامناً",
+  "تاسعاً",
+  "عاشراً",
+  "الحادي عشرة",
+  "الثاني عشر",
+  "الثالث عشر",
+  "الرابع عشر",
+];
+
+/** صفٌّ في المخطَّط */
+export type OutlineRow = {
+  key: string;
+  /** العنوانُ كما يُطبع */
+  title: string;
+  /** النصُّ المحلول — للنصّيّ وحدَه */
+  body: string;
+  /** نصّيٌّ يُحرَّر هنا، أو بيانيٌّ له قسمُه */
+  kind: "text" | "data";
+  /** «البند ٣» أو «ثالثاً» — وفارغٌ لما لا يُرقَّم */
+  label: string;
+  hidden: boolean;
+  /** حُرِّر نصُّه، فلا يتبع أرقامَ العقد بعدها */
+  edited: boolean;
+  /** للبيانيّ: أين يُحرَّر */
+  where?: string;
+  /** للبيانيّ: كم سطراً فيه الآن */
+  count?: number;
+};
+
+/** تعديلُ بندٍ بمفتاحه، إن كان */
+export const clauseEdit = (edits: SheetClauseEdit[], key: string) =>
+  edits.find((e) => e.key === key);
+
+/** هل يُطبع؟ — وما لم يُحرَّر يُطبع */
+export const clauseShown = (edits: SheetClauseEdit[], key: string) =>
+  clauseEdit(edits, key)?.hidden !== true;
+
+/**
+ * نصُّ البند بعد التعديل.
+ *
+ * والفراغُ ليس تعديلاً: من مسح النصَّ كلَّه أراد إخفاءَه لا تفريغَه،
+ * فيرجع نصُّ القالب ويبقى له زرُّ الإخفاء.
+ */
+export const clauseText = (
+  edits: SheetClauseEdit[],
+  key: string,
+  title: string,
+  body: string
+) => {
+  const e = clauseEdit(edits, key);
+  return {
+    title: e && e.title ? e.title : title,
+    body: e && e.body ? e.body : body,
+  };
+};
+
+/** نصُّ البند الأول في عقد المقاول — «التمهيد جزء لا يتجزأ» */
+export const PREAMBLE_CLAUSE_BODY =
+  "التمهيد المتقدم السابق جزءا لا يتجزأ من العقد ومتمما لبنوده وكذلك أية مراسلات أخرى تتم بين الطرفين.";
+
+/** التزاماتُ الشركة القالبيّة في عقد العميل، سطراً سطراً */
+export const CLIENT_FIRST_DUTIES_BODY = CLIENT_FIRST_PARTY_DUTIES.join("\n");
+
+export function sheetOutline(input: {
+  isClient: boolean;
+  isAddendum: boolean;
+  edits: SheetClauseEdit[];
+  numbers: {
+    durationDays: number;
+    delayPenaltyPerDay: number;
+    maxPenaltyPercent: number;
+    terminationAfterDays: number;
+    warrantyYears: number;
+  };
+  counts: {
+    clauses: number;
+    firstDuties: number;
+    obligations: number;
+    amendedTerms: number;
+    works: number;
+    installments: number;
+  };
+  hasPreamble: boolean;
+  hasNotes: boolean;
+}): OutlineRow[] {
+  const { isClient, isAddendum, edits, numbers, counts } = input;
+  const closing = isClient
+    ? clientClosingClauses({
+        ...numbers,
+        terminationPenalty: CLIENT_CONTRACT_DEFAULTS.terminationPenalty,
+      })
+    : closingClauses(numbers);
+
+  /* صفٌّ نصّيٌّ: نصُّه من القالب، وما حُرِّر منه يعلو عليه */
+  const text = (key: string, title: string, body: string): OutlineRow => {
+    const e = clauseEdit(edits, key);
+    const t = clauseText(edits, key, title, body);
+    return {
+      key,
+      title: t.title,
+      body: t.body,
+      kind: "text",
+      label: "",
+      hidden: e?.hidden === true,
+      edited: Boolean(e && (e.body || e.title)),
+    };
+  };
+
+  /* صفٌّ بيانيٌّ: لا يُحرَّر هنا بل في قسمه، ويُخفيه فراغُه */
+  const data = (
+    key: string,
+    title: string,
+    where: string,
+    count: number
+  ): OutlineRow => ({
+    key,
+    title,
+    body: "",
+    kind: "data",
+    label: "",
+    hidden: false,
+    edited: false,
+    where,
+    count,
+  });
+
+  const rows: OutlineRow[] = [];
+  /* ترقيمُ الصفوف: ما يُرقَّم في الورقة يُرقَّم هنا، وما خُفي لا يأخذ رقماً */
+  const numbered = new Set<string>();
+
+  rows.push({
+    ...data("preamble", "تمهيد", "حقل «التمهيد»", input.hasPreamble ? 1 : 0),
+    hidden: !input.hasPreamble,
+  });
+
+  if (isAddendum) {
+    if (isClient) {
+      rows.push({
+        ...data("addendum.notes", "ملاحظةُ الملحق", "حقل «الملاحظات»", input.hasNotes ? 1 : 0),
+        hidden: !input.hasNotes,
+      });
+    }
+    rows.push({
+      ...data(
+        "amendedTerms",
+        "البنود المعدَّلة بهذا الملحق",
+        "قسم «البنود المعدَّلة»",
+        counts.amendedTerms
+      ),
+      hidden: counts.amendedTerms === 0,
+    });
+    rows.push(
+      data("installments", "جدول الدفعات", "قسم «الدفعات»", counts.installments)
+    );
+    return label(rows, numbered, isClient);
+  }
+
+  if (isClient) {
+    rows.push(text("client.first", "", CLIENT_FIRST_CLAUSE));
+    numbered.add("client.first");
+
+    rows.push(data("value", "قيمة العقد", "حقل «الملاحظات» — سطرٌ لكلِّ نقطة", 1));
+    numbered.add("value");
+
+    rows.push(
+      text("client.duration", "مدة العقد", clientDurationClause(numbers.durationDays))
+    );
+    numbered.add("client.duration");
+
+    rows.push(
+      data("works", "الأعمال والبنود المتفق عليها", "قسم «الدفعات»", counts.works)
+    );
+    numbered.add("works");
+
+    rows.push(
+      text(
+        "client.firstDuties",
+        "التزامات الطرف الأول (الشركة)",
+        CLIENT_FIRST_DUTIES_BODY
+      )
+    );
+    numbered.add("client.firstDuties");
+
+    rows.push({
+      ...data(
+        "obligations",
+        "التزامات الطرف الثاني (المالك)",
+        "قسم «التزامات الطرف الثاني»",
+        counts.obligations
+      ),
+      hidden: counts.obligations === 0,
+    });
+    numbered.add("obligations");
+  } else {
+    rows.push(text("fixed.preamble", "التمهيد", PREAMBLE_CLAUSE_BODY));
+    numbered.add("fixed.preamble");
+
+    rows.push(
+      data("clauses", "البنود الفنية", "قسم «البنود الفنية»", counts.clauses)
+    );
+
+    rows.push({
+      ...data(
+        "firstDuties",
+        "التزامات الطرف الأول",
+        "قسم «التزامات الطرف الأول»",
+        counts.firstDuties
+      ),
+      hidden: counts.firstDuties === 0,
+    });
+    numbered.add("firstDuties");
+
+    rows.push({
+      ...data(
+        "obligations",
+        "التزامات الطرف الثاني والمواصفات الفنية",
+        "قسم «التزامات الطرف الثاني»",
+        counts.obligations
+      ),
+      hidden: counts.obligations === 0,
+    });
+    numbered.add("obligations");
+
+    rows.push(data("total", "السعر الإجمالي", "حقل «قيمة العقد» وقسم «الدفعات»", counts.installments));
+    numbered.add("total");
+  }
+
+  for (const c of closing) {
+    rows.push(text(c.key, c.title, c.body));
+    numbered.add(c.key);
+  }
+
+  if (!isClient) {
+    rows.push({
+      ...data("notes", "ملاحظة", "حقل «الملاحظات»", input.hasNotes ? 1 : 0),
+      hidden: !input.hasNotes,
+    });
+  }
+
+  return label(rows, numbered, isClient);
+}
+
+/** الترقيمُ آخرَ شيء: فرقمُ البند يعرفه ترتيبُه بعد حذف المخفيّ */
+function label(rows: OutlineRow[], numbered: Set<string>, isClient: boolean) {
+  let no = 1;
+  return rows.map((r) => {
+    if (r.hidden || !numbered.has(r.key)) return r;
+    const label = isClient
+      ? `${CLIENT_ORDINALS[no] ?? no}`
+      : `البند ${no}`;
+    no += 1;
+    return { ...r, label };
+  });
+}

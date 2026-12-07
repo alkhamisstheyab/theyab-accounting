@@ -583,8 +583,39 @@ export type Contractor = {
    * وهي للملحق وحدَه: العقدُ الأصل بنودُه بنودُه، لا «معدَّلة».
    */
   amendedTerms: string[];
+  /**
+   * تعديلاتُ بنود القالب — ما حُرِّر منها وما أُخفي.
+   *
+   * وبنودُ القالب كانت تُطبع ولا تُرى في النموذج: التمهيدُ الثابتُ
+   * والختاميةُ الأربعةُ في عقد المقاول، و«أولاً» والمدّةُ والتزاماتُ
+   * الشركة والختاميةُ الستّةُ في عقد العميل. فمن كان في عقده شرطٌ لا
+   * يناسبه — ككفالةٍ لا تلزم في عقد توريد — لم يجد إلّا أن يطبع
+   * الورقةَ ويشطب بالقلم.
+   *
+   * ولا تُخزَّن إلّا تعديلاتُه: صفٌّ لكلِّ بندٍ مسَّه، والباقي يُحلّ
+   * من القالب في كلِّ طباعة. فعقدٌ لم يُمسّ بندُ مدّته يتبع رقمَ
+   * المدّة إن غُيِّر، ومن حرَّر نصَّه جمّده بيده وعلم أنّه جمّده.
+   */
+  sheetClauses: SheetClauseEdit[];
   /** ملاحظات ختامية */
   notes: string;
+};
+
+/**
+ * تعديلُ بندٍ من بنود القالب.
+ *
+ * والمفتاحُ ثابتٌ لا يتغيّر ما بقي البندُ يُطبع — فتغييرُه يفقد العقودَ
+ * تعديلاتِها ويُرجعها إلى نصّ القالب بلا بيان.
+ *
+ * والفراغُ ليس تعديلاً: نصٌّ فارغٌ يعني «خُذ من القالب»، والإخفاءُ له
+ * رايتُه وحدَه. فمن مسح نصَّ بندٍ أراد إخفاءَه، ولو حُسب الفراغُ نصّاً
+ * لطُبع عنوانٌ بلا بند.
+ */
+export type SheetClauseEdit = {
+  key: string;
+  title: string;
+  body: string;
+  hidden: boolean;
 };
 
 /**
@@ -1889,6 +1920,23 @@ function migrateContractor(raw: unknown): Contractor {
     */
     amendedTerms: Array.isArray(c.amendedTerms)
       ? (c.amendedTerms as unknown[]).map((o) => str(o)).filter(Boolean)
+      : [],
+    /*
+      وبندٌ بلا مفتاحٍ يُطرح: لا يُعرف على أيِّ بندٍ يعلو، فبقاؤه
+      يُثقل الصورةَ بما لا يُطبع.
+    */
+    sheetClauses: Array.isArray(c.sheetClauses)
+      ? (c.sheetClauses as unknown[])
+          .map((raw) => {
+            const e = (raw ?? {}) as Record<string, unknown>;
+            return {
+              key: str(e.key),
+              title: str(e.title),
+              body: str(e.body),
+              hidden: e.hidden === true,
+            };
+          })
+          .filter((e) => e.key)
       : [],
     notes: str(c.notes, DEFAULT_NOTES) || DEFAULT_NOTES,
     installments: installments.map((i, index) => {

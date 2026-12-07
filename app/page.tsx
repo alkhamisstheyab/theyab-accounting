@@ -109,7 +109,6 @@ import {
 } from "@/lib/payroll";
 import {
   CLIENT_CONTRACT_DEFAULTS,
-  CLIENT_FIRST_PARTY_DUTIES,
   CLIENT_SECOND_PARTY_DUTIES,
   CONTRACT_DEFAULTS,
   DEFAULT_CLAUSES,
@@ -117,6 +116,13 @@ import {
   DEFAULT_OBLIGATIONS,
   DOCUMENT_TYPES,
   CLIENT_FIRST_CLAUSE,
+  CLIENT_FIRST_DUTIES_BODY,
+  CLIENT_ORDINALS,
+  OutlineRow,
+  PREAMBLE_CLAUSE_BODY,
+  clauseShown,
+  clauseText,
+  sheetOutline,
   clientClosingClauses,
   clientDurationClause,
   clientPreambleTemplate,
@@ -178,6 +184,7 @@ import {
   MaterialReceipt,
   type Message,
   Project,
+  type SheetClauseEdit,
   type SubsidyDraw,
   type SubsidyLine,
   PROJECT_STATUSES,
@@ -2478,6 +2485,8 @@ export default function HomeV2() {
                   obligations: CLIENT_SECOND_PARTY_DUTIES,
                   /* والبنودُ المعدَّلة للملحق، وهذا عقدٌ أصلٌ من عرض سعر */
                   amendedTerms: [],
+                  /* ولا بندَ قالبٍ محرَّرٌ في عقدٍ وُلد الآن */
+                  sheetClauses: [],
                   /*
                    * «ثانياً» يكتب قيمة العقد وحدها، إلا أن يُخصم منها
                    * عقد مكتب استشاري فيصير ثلاث نقاط كعقد عواطف:
@@ -11526,6 +11535,26 @@ function ContractorsPage({
   const [obligations, setObligations] = useState<string[]>([]);
   /* بنودُ الملحق المعدَّلة — تُقابل amendedTerms في الصورة */
   const [amendedTerms, setAmendedTerms] = useState<string[]>([]);
+  /* تعديلاتُ بنود القالب — صفٌّ لكلِّ بندٍ حُرِّر أو أُخفي، لا لكلِّ بند */
+  const [sheetClauses, setSheetClauses] = useState<SheetClauseEdit[]>([]);
+
+  /*
+    تعديلُ بندِ قالبٍ بمفتاحه — يُنشئ صفَّه إن لم يكن.
+
+    والصفُّ لا يُنشأ إلّا عند المسّ: فلو زُرعت صفوفُ البنود كلِّها
+    عند فتح النموذج لجُمِّدت نصوصُها على أرقام العقد يومَ فُتح، فمن
+    غيّر مدّةَ العقد بعدها طبع بنداً يقول المدّةَ القديمة.
+  */
+  const editClause = (key: string, patch: Partial<SheetClauseEdit>) =>
+    setSheetClauses((prev) =>
+      prev.some((e) => e.key === key)
+        ? prev.map((e) => (e.key === key ? { ...e, ...patch } : e))
+        : [...prev, { key, title: "", body: "", hidden: false, ...patch }]
+    );
+
+  /** إرجاعُ البند إلى نصّ القالب — ويعود تابعاً لأرقام العقد */
+  const resetClause = (key: string) =>
+    setSheetClauses((prev) => prev.filter((e) => e.key !== key));
   const [installments, setInstallments] = useState<Installment[]>([]);
 
   /* أعقدٌ ثلاثيٌّ هذا؟ — والاسمُ هو الحدّ، فصفةٌ بلا اسمٍ لا تُعدّ */
@@ -11648,6 +11677,7 @@ function ContractorsPage({
     setFirstDuties([]);
     setObligations([...DEFAULT_OBLIGATIONS]);
     setAmendedTerms([]);
+    setSheetClauses([]);
     setInstallments([]);
     setError("");
     setShowForm(true);
@@ -11701,6 +11731,7 @@ function ContractorsPage({
     setFirstDuties([...(c.firstPartyObligations ?? [])]);
     setObligations([...(c.obligations ?? [])]);
     setAmendedTerms([...(c.amendedTerms ?? [])]);
+    setSheetClauses((c.sheetClauses ?? []).map((e) => ({ ...e })));
     setInstallments((c.installments ?? []).map((i) => ({ ...i })));
     setError("");
     setShowForm(true);
@@ -11862,6 +11893,12 @@ function ContractorsPage({
       obligations: isAddendum ? [] : [...obligations],
       /* وهي على العكس: للملحق وحدَه، فالعقدُ الأصل لا بنودَ «معدَّلة» فيه */
       amendedTerms: isAddendum ? [...amendedTerms] : [],
+      /*
+        ولا يُحفظ صفٌّ لا نصَّ فيه ولا إخفاء: ذاك بندٌ مسَّه ثمّ
+        أرجعه، فحفظُه يُجمّد نصَّ القالب على حاله ويمنعه أن يتبع
+        أرقامَ العقد إن غُيِّرت.
+      */
+      sheetClauses: sheetClauses.filter((e) => e.hidden || e.title || e.body),
       notes: form.notes.trim(),
     };
 
@@ -13639,6 +13676,68 @@ function ContractorsPage({
               />
             </Field>
 
+            {/*
+              مخطَّطُ الورقة.
+
+              بنودُ القالب كانت تُطبع ولا تُرى: التمهيدُ الثابتُ والختاميةُ
+              في عقد المقاول، و«أولاً» والمدّةُ والتزاماتُ الشركة والختاميةُ
+              الستّةُ في عقد العميل. فمن كان في عقده شرطٌ لا يناسبه — ككفالةِ
+              خمس سنواتٍ في عقد توريدٍ لا بناء — لم يجد إلّا أن يطبع الورقةَ
+              ويشطب بالقلم.
+
+              وترتيبُ الصفوف هنا ترتيبُ الطباعة نفسُه، وأرقامُها أرقامُها —
+              من مصدرٍ واحدٍ هو sheetOutline، يحرسه check:sheet-outline. فلا
+              يرى في النموذج ترتيباً تخالفه الورقة.
+            */}
+            {(() => {
+              const rows = sheetOutline({
+                isClient: form.counterpartyType === "عميل",
+                isAddendum,
+                edits: sheetClauses,
+                numbers: {
+                  durationDays: Number(form.durationDays) || 0,
+                  delayPenaltyPerDay: Number(form.delayPenaltyPerDay) || 0,
+                  maxPenaltyPercent: Number(form.maxPenaltyPercent) || 0,
+                  terminationAfterDays: Number(form.terminationAfterDays) || 0,
+                  warrantyYears: Number(form.warrantyYears) || 0,
+                },
+                counts: {
+                  clauses: clauses.length,
+                  firstDuties: firstDuties.length,
+                  obligations: obligations.length,
+                  amendedTerms: amendedTerms.length,
+                  works: installments.length,
+                  installments: installments.length,
+                },
+                hasPreamble: Boolean(effectivePreamble.trim()),
+                hasNotes: Boolean(form.notes.trim()),
+              });
+              const printed = rows.filter((r) => !r.hidden).length;
+              return (
+                <div className="rounded-xl border border-slate-300 bg-slate-50/70 p-4">
+                  <p className="text-sm font-bold text-slate-700">
+                    مخطَّط الورقة — البنود كما تُطبع ({printed})
+                  </p>
+                  <p className="mb-3 mt-1 text-xs leading-relaxed text-slate-500">
+                    بترتيب الطباعة ورقمه. ما كان نصَّ قالبٍ يُحرَّر هنا ويُخفى من
+                    الورقة، وما كان بياناً يُحرَّر في قسمه. وبندٌ حرَّرتَ نصَّه لا
+                    يتبع أرقامَ العقد بعدها — فإن غيّرتَ المدّة أو الغرامة أعِده
+                    إلى نصّ القالب ليتبعها.
+                  </p>
+                  <div className="space-y-2">
+                    {rows.map((row) => (
+                      <SheetOutlineRow
+                        key={row.key}
+                        row={row}
+                        canManage={canManage}
+                        onEdit={editClause}
+                        onReset={resetClause}
+                      />
+                    ))}
+                  </div>
+                </div>
+              );
+            })()}
             {error && <p className="text-sm font-medium text-red-600">{error}</p>}
 
             <div className="flex gap-3">
@@ -14019,6 +14118,130 @@ function ClientWorksTable({ installments }: { installments: Installment[] }) {
   );
 }
 
+/**
+ * صفٌّ في مخطَّط الورقة.
+ *
+ * النصّيُّ يُفتح فيُحرَّر عنوانُه ونصُّه، ويُخفى من الطباعة. والبيانيُّ
+ * لا يُحرَّر هنا: له قسمُه في النموذج، وإنّما يُذكر ليُعرف موضعُه من
+ * الورقة ورقمُه — فالبنود المرقَّمة يُحال عليها، ومن لا يرى الترتيب
+ * لا يعرف على ماذا يُحيل.
+ */
+function SheetOutlineRow({
+  row,
+  canManage,
+  onEdit,
+  onReset,
+}: {
+  row: OutlineRow;
+  canManage: boolean;
+  onEdit: (key: string, patch: Partial<SheetClauseEdit>) => void;
+  onReset: (key: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const isText = row.kind === "text";
+
+  return (
+    <div
+      className={`rounded-lg border px-3 py-2 ${
+        row.hidden
+          ? "border-dashed border-slate-300 bg-slate-100/60"
+          : "border-slate-200 bg-white"
+      }`}
+    >
+      <div className="flex flex-wrap items-center gap-2">
+        <span
+          className={`min-w-16 rounded px-2 py-0.5 text-center text-xs font-bold ${
+            row.label ? "bg-slate-900 text-white" : "bg-slate-100 text-slate-500"
+          }`}
+        >
+          {row.label || "بلا رقم"}
+        </span>
+        <span
+          className={`text-sm font-bold ${
+            row.hidden ? "text-slate-400 line-through" : "text-slate-800"
+          }`}
+        >
+          {row.title || "(بلا عنوان)"}
+        </span>
+
+        {/* البيانيُّ يقول كم فيه وأين يُحرَّر، فلا يُبحث عنه */}
+        {!isText && (
+          <span className="text-xs text-slate-500">
+            {row.count === 0 ? "فارغ — لا يُطبع" : `${row.count} سطراً`} ·{" "}
+            {row.where}
+          </span>
+        )}
+        {row.edited && (
+          <span className="rounded bg-amber-100 px-2 py-0.5 text-xs font-bold text-amber-800">
+            محرَّر — لا يتبع أرقام العقد
+          </span>
+        )}
+        {row.hidden && isText && (
+          <span className="rounded bg-slate-200 px-2 py-0.5 text-xs font-bold text-slate-600">
+            لا يُطبع
+          </span>
+        )}
+
+        {isText && canManage && (
+          <span className="ms-auto flex gap-2">
+            <button
+              type="button"
+              onClick={() => setOpen((v) => !v)}
+              className="rounded bg-slate-100 px-3 py-1 text-xs font-bold"
+            >
+              {open ? "إغلاق" : "تعديل"}
+            </button>
+            <button
+              type="button"
+              onClick={() => onEdit(row.key, { hidden: !row.hidden })}
+              className="rounded bg-slate-100 px-3 py-1 text-xs font-bold"
+            >
+              {row.hidden ? "أعِده للطباعة" : "إخفاء"}
+            </button>
+            {row.edited && (
+              <button
+                type="button"
+                onClick={() => onReset(row.key)}
+                className="rounded bg-amber-50 px-3 py-1 text-xs font-bold text-amber-800"
+              >
+                نصّ القالب
+              </button>
+            )}
+          </span>
+        )}
+      </div>
+
+      {/* نصُّ البند كما يُطبع — ومن أراد أن يقرأه قبل الطباعة قرأه هنا */}
+      {isText && !open && row.body && (
+        <p className="mt-1 line-clamp-2 whitespace-pre-line text-xs leading-relaxed text-slate-500">
+          {row.body}
+        </p>
+      )}
+
+      {isText && open && (
+        <div className="mt-2 space-y-2">
+          <input
+            value={row.title}
+            onChange={(e) => onEdit(row.key, { title: e.target.value })}
+            placeholder="عنوان البند — ويُترك فارغاً في «أولاً» من عقد العميل"
+            className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+          />
+          <textarea
+            rows={Math.min(12, row.body.split("\n").length + 2)}
+            value={row.body}
+            onChange={(e) => onEdit(row.key, { body: e.target.value })}
+            className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm leading-relaxed"
+          />
+          <p className="text-xs text-slate-500">
+            سطرٌ لكلِّ فقرة. والنصُّ المحرَّر يُطبع كما هو — لا يُعاد بناؤه من
+            أرقام العقد، فإن غيّرتَ المدّة أو الغرامة بعدها اضغط «نصّ القالب».
+          </p>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function ContractSheet({
   contract,
   company,
@@ -14051,27 +14274,24 @@ function ContractSheet({
         warrantyYears: contract.warrantyYears,
       });
 
+  /*
+    تعديلاتُ بنود القالب — ما حُرِّر منها وما أُخفي.
+
+    والورقةُ هي الحكم: بندٌ أُخفي لا يُطبع ولا يأخذ رقماً، فترقيمُ ما
+    بعده يتقدّم — ولا يُطبع «البند ٣» وليس في الورقة بندٌ ثانٍ.
+  */
+  const edits = contract.sheetClauses ?? [];
+  const shown = (key: string) => clauseShown(edits, key);
+  const txt = (key: string, title: string, body: string) =>
+    clauseText(edits, key, title, body);
+  /* والختاميةُ تُنخل من المخفيّ قبل الترقيم */
+  const closingShown = closing.filter((c) => shown(c.key));
+
   // ترقيم البنود متسلسل: الأول للتمهيد، ثم الفنية، ثم الالتزامات، ثم الختامية
   let clauseNo = 1;
 
   /** عقد العميل يرقّم بنوده بالعربية كما في العقد المبرم */
-  const ORDINAL = [
-    "",
-    "أولاً",
-    "ثانياً",
-    "ثالثاً",
-    "رابعاً",
-    "خامساً",
-    "سادساً",
-    "سابعاً",
-    "ثامناً",
-    "تاسعاً",
-    "عاشراً",
-    "الحادي عشرة",
-    "الثاني عشر",
-    "الثالث عشر",
-    "الرابع عشر",
-  ];
+  const ORDINAL: string[] = CLIENT_ORDINALS;
 
   return (
     <div
@@ -14246,10 +14466,19 @@ function ContractSheet({
         */}
         {isClient && !isAddendum && (
           <>
-            <div className="mb-5">
-              <h3 className="mb-1 font-bold" style={{ color: CONTRACT_RED }}>{ORDINAL[clauseNo++]}:</h3>
-              <p className="text-sm leading-loose">{CLIENT_FIRST_CLAUSE}</p>
-            </div>
+            {shown("client.first") && (
+              <div className="mb-5">
+                <h3 className="mb-1 font-bold" style={{ color: CONTRACT_RED }}>
+                  {ORDINAL[clauseNo++]}
+                  {txt("client.first", "", CLIENT_FIRST_CLAUSE).title
+                    ? `: ${txt("client.first", "", CLIENT_FIRST_CLAUSE).title}`
+                    : ":"}
+                </h3>
+                <p className="whitespace-pre-line text-sm leading-loose">
+                  {txt("client.first", "", CLIENT_FIRST_CLAUSE).body}
+                </p>
+              </div>
+            )}
 
             <div className="mb-5">
               <h3 className="mb-1 font-bold" style={{ color: CONTRACT_RED }}>
@@ -14275,28 +14504,42 @@ function ContractSheet({
               </ul>
             </div>
 
-            <div className="mb-5">
-              <h3 className="mb-1 font-bold" style={{ color: CONTRACT_RED }}>
-                {ORDINAL[clauseNo++]}: مدة العقد
-              </h3>
-              <p className="text-sm leading-loose">
-                {clientDurationClause(contract.durationDays)}
-              </p>
-            </div>
+            {shown("client.duration") && (
+              <div className="mb-5">
+                <h3 className="mb-1 font-bold" style={{ color: CONTRACT_RED }}>
+                  {ORDINAL[clauseNo++]}:{" "}
+                  {txt("client.duration", "مدة العقد", "").title}
+                </h3>
+                <p className="whitespace-pre-line text-sm leading-loose">
+                  {
+                    txt(
+                      "client.duration",
+                      "مدة العقد",
+                      clientDurationClause(contract.durationDays)
+                    ).body
+                  }
+                </p>
+              </div>
+            )}
           </>
         )}
 
         {!isClient && !isAddendum && (
           <>
-            <div className="mb-5">
-              <h3 className="mb-1 font-bold underline">
-                البند {clauseNo++} — التمهيد
-              </h3>
-              <p className="text-sm leading-loose">
-                التمهيد المتقدم السابق جزءا لا يتجزأ من العقد ومتمما لبنوده وكذلك
-                أية مراسلات أخرى تتم بين الطرفين.
-              </p>
-            </div>
+            {shown("fixed.preamble") && (
+              <div className="mb-5">
+                <h3 className="mb-1 font-bold underline">
+                  البند {clauseNo++} —{" "}
+                  {txt("fixed.preamble", "التمهيد", "").title}
+                </h3>
+                <p className="whitespace-pre-line text-sm leading-loose">
+                  {
+                    txt("fixed.preamble", "التمهيد", PREAMBLE_CLAUSE_BODY)
+                      .body
+                  }
+                </p>
+              </div>
+            )}
 
             {contract.clauses.length > 0 && (
               <div className="mb-5 space-y-3">
@@ -14495,7 +14738,14 @@ function ContractSheet({
           <>
             <div className="mb-5">
               <h3 className="mb-2 font-bold" style={{ color: CONTRACT_RED }}>
-                {ORDINAL[clauseNo++]}: التزامات الطرف الأول (الشركة)
+                {ORDINAL[clauseNo++]}:{" "}
+                {
+                  txt(
+                    "client.firstDuties",
+                    "التزامات الطرف الأول (الشركة)",
+                    ""
+                  ).title
+                }
               </h3>
               {/*
                 القالبُ يحمل ما لا يتغيّر، والملفُّ يحمل ما زِيد في هذا
@@ -14504,7 +14754,15 @@ function ContractSheet({
               */}
               <ul className="list-inside list-disc space-y-1 text-sm leading-loose">
                 {[
-                  ...CLIENT_FIRST_PARTY_DUTIES,
+                  ...(shown("client.firstDuties")
+                    ? txt(
+                        "client.firstDuties",
+                        "التزامات الطرف الأول (الشركة)",
+                        CLIENT_FIRST_DUTIES_BODY
+                      )
+                        .body.split("\n")
+                        .filter((line) => line.trim())
+                    : []),
                   ...(contract.firstPartyObligations ?? []),
                 ].map((text, index) => (
                   <li key={index}>{text}</li>
@@ -14529,7 +14787,7 @@ function ContractSheet({
 
         {/* البنود الختامية */}
         {!isAddendum &&
-          closing.map((clause) => (
+          closingShown.map((clause) => (
             <div key={clause.title} className="mb-4">
               <h3 className="mb-1 font-bold" style={{ color: CONTRACT_RED }}>
                 {isClient
